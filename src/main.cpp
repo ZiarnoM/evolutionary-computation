@@ -58,6 +58,14 @@ static std::vector<Method> methods_for(int assignment)
         methods.push_back({"steepest_edges_lm", steepest_edges_lm});
         return methods;
     }
+    // for time comparision
+    if (assignment == 6)
+    {
+        methods.push_back({"steepest_edges_random", steepest_edges_random});
+        methods.push_back({"steepest_edges_10candidate", steepest_edges_random_10candidate});
+        methods.push_back({"steepest_edges_lm", steepest_edges_lm});
+        return methods;
+    }
 
     return {};
 }
@@ -208,6 +216,122 @@ int main(int argc, char **argv)
                 weights << name << "," << "steepest_edges_random_candidate" << "," << candidate_count
                         << "," << st.best.obj << "," << st.worst << "," << st.avg << "," << st.best_ms << "," << st.worst_ms << "," << st.total_ms / inst.n << "\n";
             }
+        }
+    }
+    if (assignment == 6)
+    {
+        constexpr int RUNS = 20;
+        std::ofstream ils_stats_csv(out / "ils_ls_runs.csv");
+        ils_stats_csv << std::fixed << std::setprecision(4);
+        ils_stats_csv << "instance,run,objective,ms,ls_runs\n";
+
+        for (std::string name : {"TSPA", "TSPB"})
+        {
+            Instance inst = load_instance(root + "/data/" + name + ".csv");
+
+            // 1. Run MSLS 20 times and measure average runtime
+            Stats msls_st;
+            long long msls_sum = 0;
+            for (int r_idx = 0; r_idx < RUNS; r_idx++)
+            {
+                auto t0 = std::chrono::steady_clock::now();
+                Result r = msls(inst, r_idx);
+                auto t1 = std::chrono::steady_clock::now();
+                double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+
+                std::string err = validate(inst, r.sol);
+                if (err.empty() && r.obj != objective(inst, r.sol))
+                    err = "objective mismatch";
+                if (!err.empty())
+                {
+                    std::cerr << inst.name << " msls run " << r_idx << ": " << err << "\n";
+                    std::exit(1);
+                }
+
+                msls_st.total_ms += ms;
+                msls_st.best_ms = std::min(msls_st.best_ms, ms);
+                msls_st.worst_ms = std::max(msls_st.worst_ms, ms);
+                msls_st.objs.push_back(r.obj);
+                if (msls_st.best_start < 0 || r.obj < msls_st.best.obj)
+                {
+                    msls_st.best = r;
+                    msls_st.best_start = r_idx;
+                }
+                msls_st.worst = std::max(msls_st.worst, r.obj);
+                msls_sum += r.obj;
+                runs << name << ",msls," << r_idx << "," << r.obj << "\n";
+            }
+            msls_st.avg = (double)msls_sum / RUNS;
+            double avg_msls_ms = msls_st.total_ms / RUNS;
+
+            summary << name << ",msls," << msls_st.best.obj << "," << msls_st.worst << ","
+                    << msls_st.avg << "," << msls_st.best_start << "," << msls_st.total_ms << ","
+                    << msls_st.best_ms << "," << msls_st.worst_ms << "," << avg_msls_ms << "\n";
+            {
+                std::ofstream f(out / "best" / (name + "_msls.txt"));
+                for (int v : msls_st.best.sol)
+                    f << v << "\n";
+            }
+            std::printf("%-5s %-22s %8d %8d %10.1f %10.4f\n", name.c_str(), "msls",
+                        msls_st.best.obj, msls_st.worst, msls_st.avg, avg_msls_ms);
+
+            // 2. Run ILS 20 times with time limit = avg_msls_ms
+            Stats ils_st;
+            long long ils_sum = 0;
+            long long total_ls_runs = 0;
+            int min_ls_runs = std::numeric_limits<int>::max();
+            int max_ls_runs = 0;
+
+            for (int r_idx = 0; r_idx < RUNS; r_idx++)
+            {
+                auto t0 = std::chrono::steady_clock::now();
+                IlsResult ir = ils_with_stats(inst, r_idx, avg_msls_ms);
+                auto t1 = std::chrono::steady_clock::now();
+                double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+                Result &r = ir.res;
+
+                std::string err = validate(inst, r.sol);
+                if (err.empty() && r.obj != objective(inst, r.sol))
+                    err = "objective mismatch";
+                if (!err.empty())
+                {
+                    std::cerr << inst.name << " ils run " << r_idx << ": " << err << "\n";
+                    std::exit(1);
+                }
+
+                ils_st.total_ms += ms;
+                ils_st.best_ms = std::min(ils_st.best_ms, ms);
+                ils_st.worst_ms = std::max(ils_st.worst_ms, ms);
+                ils_st.objs.push_back(r.obj);
+                if (ils_st.best_start < 0 || r.obj < ils_st.best.obj)
+                {
+                    ils_st.best = r;
+                    ils_st.best_start = r_idx;
+                }
+                ils_st.worst = std::max(ils_st.worst, r.obj);
+                ils_sum += r.obj;
+
+                total_ls_runs += ir.ls_runs;
+                min_ls_runs = std::min(min_ls_runs, ir.ls_runs);
+                max_ls_runs = std::max(max_ls_runs, ir.ls_runs);
+
+                runs << name << ",ils," << r_idx << "," << r.obj << "\n";
+                ils_stats_csv << name << "," << r_idx << "," << r.obj << "," << ms << "," << ir.ls_runs << "\n";
+            }
+            ils_st.avg = (double)ils_sum / RUNS;
+            double avg_ils_ms = ils_st.total_ms / RUNS;
+
+            summary << name << ",ils," << ils_st.best.obj << "," << ils_st.worst << ","
+                    << ils_st.avg << "," << ils_st.best_start << "," << ils_st.total_ms << ","
+                    << ils_st.best_ms << "," << ils_st.worst_ms << "," << avg_ils_ms << "\n";
+            {
+                std::ofstream f(out / "best" / (name + "_ils.txt"));
+                for (int v : ils_st.best.sol)
+                    f << v << "\n";
+            }
+            std::printf("%-5s %-22s %8d %8d %10.1f %10.4f (LS runs: min=%d, max=%d, avg=%.1f)\n",
+                        name.c_str(), "ils", ils_st.best.obj, ils_st.worst, ils_st.avg,
+                        avg_ils_ms, min_ls_runs, max_ls_runs, (double)total_ls_runs / RUNS);
         }
     }
     std::printf("results written to %s\n", out.c_str());

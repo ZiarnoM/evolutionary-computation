@@ -47,3 +47,12 @@ Result steepest_edges_random_candidate(const Instance &inst, int start, int cand
 Result steepest_edges_random_10candidate(const Instance &inst, int start);
 // steepest local search with a list of improving moves, see move_list.cpp
 Result steepest_edges_lm(const Instance &inst, int start);
+
+struct IlsResult
+{
+    Result res;
+    int ls_runs = 0;
+};
+
+Result msls(const Instance &inst, int start);
+IlsResult ils_with_stats(const Instance &inst, int start, double time_limit_ms);
