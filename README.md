@@ -117,3 +117,15 @@ comparison. Both were rewritten for this assignment so they don't rebuild the wh
 of moves in every iteration, and the candidate lists now use the distance only. The code
 used in the reports of assignments 3 and 4 is under the tags `assignment-3` and
 `assignment-4`.
+
+## Assignment 6: Multiple start local search (MSLS) and iterated local search (ILS)
+
+```
+./build/run --assignment 6
+venv/bin/python scripts/plot_best.py 6
+venv/bin/python scripts/tables.py 6
+```
+
+Multiple start local search, and iterated local search with hybrid perturbation.
+The new methods are in `src/methods/ils_msls.cpp`. The code uses the new improved
+versions of local search, as in assignment 5.
