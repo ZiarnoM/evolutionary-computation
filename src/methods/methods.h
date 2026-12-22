@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <random>
 #include <string>
 
 #include "core/instance.h"
@@ -47,6 +48,8 @@ Result steepest_edges_random_candidate(const Instance &inst, int start, int cand
 Result steepest_edges_random_10candidate(const Instance &inst, int start);
 // steepest local search with a list of improving moves, see move_list.cpp
 Result steepest_edges_lm(const Instance &inst, int start);
+// the same, but improves the given solution, see ils_msls.cpp
+void steepest_edges_lm_inplace(const Instance &inst, Result &res);
 
 struct IlsResult
 {
@@ -56,3 +59,23 @@ struct IlsResult
 
 Result msls(const Instance &inst, int start);
 IlsResult ils_with_stats(const Instance &inst, int start, double time_limit_ms);
+
+// large neighborhood search, see lns.cpp
+enum class Destroy
+{
+    Nodes,
+    Subpath,
+    Subpaths,
+    Weighted
+};
+
+struct LnsResult
+{
+    Result res;
+    int iterations = 0;
+};
+
+Solution destroy(const Instance &inst, const Solution &sol, Destroy type, std::mt19937 &rng);
+Instance add_dummy(const Instance &inst);
+Result repair(const Instance &ext, const Solution &path, int k);
+LnsResult lns(const Instance &inst, int start, Destroy type, bool local_search, double time_limit_ms);

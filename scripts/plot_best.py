@@ -41,8 +41,8 @@ def plot(a, instance, method, obj, start, out_dir):
     ]
     if nn:
         handles.append(Line2D([], [], color="#555555", lw=1.2, ls="--", label="closing edge"))
-    # for random the start index is only the seed
-    if method != "random":
+    # only the greedy heuristics have a start node, for other methods it is just the seed
+    if method.startswith(("nn", "greedy_cycle")):
         ax.scatter(nodes.x[start], nodes.y[start], s=160, facecolors="none",
                    edgecolors="#c0392b", linewidths=1.5, zorder=4)
         handles.append(Line2D([], [], ls="", marker="o", ms=11, mfc="none", mec="#c0392b",

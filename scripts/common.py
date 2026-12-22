@@ -17,6 +17,16 @@ LABELS = {
     "steepest_edges_random": "Steepest edges, random start",
     "steepest_edges_10candidate": "Steepest edges (10 candidates)",
     "steepest_edges_lm": "Steepest edges, list of moves",
+    "msls": "MSLS",
+    "ils": "ILS",
+    "lns_nodes": "LNS, random nodes",
+    "lns_subpath": "LNS, one subpath",
+    "lns_subpaths": "LNS, 3-5 subpaths",
+    "lns_weighted": "LNS, weighted nodes",
+    "lns_nodes_ls": "LNS + LS, random nodes",
+    "lns_subpath_ls": "LNS + LS, one subpath",
+    "lns_subpaths_ls": "LNS + LS, 3-5 subpaths",
+    "lns_weighted_ls": "LNS + LS, weighted nodes",
 }
 
 

@@ -129,3 +129,19 @@ venv/bin/python scripts/tables.py 6
 Multiple start local search, and iterated local search with hybrid perturbation.
 The new methods are in `src/methods/ils_msls.cpp`. The code uses the new improved
 versions of local search, as in assignment 5.
+
+## Assignment 7: Large neighborhood search (LNS)
+
+```
+./build/run --assignment 7
+venv/bin/python scripts/plot_best.py 7
+venv/bin/python scripts/tables.py 7
+venv/bin/python scripts/checker.py 7
+```
+
+LNS with four destroy operators (random nodes, one subpath, 3-5 subpaths, nodes drawn with
+probability depending on cost and edge lengths), with and without local search after the
+repair, in `src/methods/lns.cpp`. The repair is the weighted nearest neighbor heuristic from
+assignment 2. MSLS and ILS from assignment 6 are run again, because the average time of MSLS
+is the time limit of the other methods. `results/assignment7/iterations.csv` has the number
+of iterations of the main loop in every run.

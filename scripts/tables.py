@@ -1,3 +1,5 @@
+import pandas as pd
+
 from common import ROOT, assignment_arg, label, load_best, load_summary
 
 
@@ -33,6 +35,12 @@ def main():
         table(df, lambda r: f"{r['avg_ms']:.3f}"),
         "",
     ]
+    iters = ROOT / "results" / f"assignment{a}" / "iterations.csv"
+    if iters.exists():
+        it = pd.read_csv(iters).groupby(["instance", "method"], sort=False).iterations
+        it = it.agg(["mean", "min", "max"]).reset_index()
+        out += ["Iterations of the main loop: average (min - max)", "",
+                table(it, lambda r: f"{r['mean']:.1f} ({r['min']} - {r['max']})"), ""]
     for r in df.itertuples():
         sol = load_best(a, r.instance, r.method)
         out += [f"{label(r.method)}, {r.instance} ({r.min}):", "",

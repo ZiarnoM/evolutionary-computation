@@ -66,6 +66,11 @@ static std::vector<Method> methods_for(int assignment)
         methods.push_back({"steepest_edges_lm", steepest_edges_lm});
         return methods;
     }
+    // MSLS, ILS and LNS are added in main, they need the time limit
+    if (assignment == 7)
+        return {{"greedy_cycle_weighted", greedy_cycle_weighted},
+                {"nn_any_weighted", nn_any_weighted},
+                {"steepest_edges_lm", steepest_edges_lm}};
 
     return {};
 }
@@ -78,12 +83,12 @@ struct Stats
     std::vector<int> objs;
 };
 
-// Runs the method from every node and checks each solution. Exits on an invalid one.
-static Stats run_all(const Instance &inst, const Method &m)
+// Runs the method for starts 0..runs-1 and checks each solution. Exits on an invalid one.
+static Stats run_all(const Instance &inst, const Method &m, int runs)
 {
     Stats st;
     long long sum = 0;
-    for (int s = 0; s < inst.n; s++)
+    for (int s = 0; s < runs; s++)
     {
         auto t0 = std::chrono::steady_clock::now();
         Result r = m.run(inst, s);
@@ -112,7 +117,7 @@ static Stats run_all(const Instance &inst, const Method &m)
         st.worst = std::max(st.worst, r.obj);
         sum += r.obj;
     }
-    st.avg = (double)sum / inst.n;
+    st.avg = (double)sum / runs;
     return st;
 }
 
@@ -152,24 +157,29 @@ int main(int argc, char **argv)
 
     std::printf("%-5s %-22s %8s %8s %10s %10s\n", "inst", "method", "min", "max", "avg",
                 "ms/run");
+    // runs the method, saves the results and returns the average time in ms
+    auto run_and_save = [&](const Instance &inst, const Method &m, int count)
+    {
+        const std::string &name = inst.name;
+        Stats st = run_all(inst, m, count);
+        for (int s = 0; s < count; s++)
+            runs << name << "," << m.name << "," << s << "," << st.objs[s] << "\n";
+        summary << name << "," << m.name << "," << st.best.obj << "," << st.worst << ","
+                << st.avg << "," << st.best_start << "," << st.total_ms << ","
+                << st.best_ms << "," << st.worst_ms << "," << st.total_ms / count << "\n";
+        std::ofstream f(out / "best" / (name + "_" + m.name + ".txt"));
+        for (int v : st.best.sol)
+            f << v << "\n";
+
+        std::printf("%-5s %-22s %8d %8d %10.1f %10.4f\n", name.c_str(), m.name.c_str(),
+                    st.best.obj, st.worst, st.avg, st.total_ms / count);
+        return st.total_ms / count;
+    };
     for (std::string name : {"TSPA", "TSPB"})
     {
         Instance inst = load_instance(root + "/data/" + name + ".csv");
         for (const Method &m : methods)
-        {
-            Stats st = run_all(inst, m);
-            for (int s = 0; s < inst.n; s++)
-                runs << name << "," << m.name << "," << s << "," << st.objs[s] << "\n";
-            summary << name << "," << m.name << "," << st.best.obj << "," << st.worst << ","
-                    << st.avg << "," << st.best_start << "," << st.total_ms << ","
-                    << st.best_ms << "," << st.worst_ms << "," << st.total_ms / inst.n << "\n";
-            std::ofstream f(out / "best" / (name + "_" + m.name + ".txt"));
-            for (int v : st.best.sol)
-                f << v << "\n";
-
-            std::printf("%-5s %-22s %8d %8d %10.1f %10.4f\n", name.c_str(), m.name.c_str(),
-                        st.best.obj, st.worst, st.avg, st.total_ms / inst.n);
-        }
+            run_and_save(inst, m, inst.n);
     }
 
     // weight of the regret in the weighted criterion, 0 is plain greedy, 1 is pure regret
@@ -191,7 +201,7 @@ int main(int argc, char **argv)
                              {
                                  return regret_insertion(in, s, cycle, w);
                              }};
-                    Stats st = run_all(inst, m);
+                    Stats st = run_all(inst, m, inst.n);
                     weights << name << "," << base << "," << w << "," << st.best.obj << ","
                             << st.worst << "," << st.avg << "\n";
                 }
@@ -212,7 +222,7 @@ int main(int argc, char **argv)
                          {
                              return steepest_edges_random_candidate(in, s, candidate_count);
                          }};
-                Stats st = run_all(inst, m);
+                Stats st = run_all(inst, m, inst.n);
                 weights << name << "," << "steepest_edges_random_candidate" << "," << candidate_count
                         << "," << st.best.obj << "," << st.worst << "," << st.avg << "," << st.best_ms << "," << st.worst_ms << "," << st.total_ms / inst.n << "\n";
             }
@@ -332,6 +342,38 @@ int main(int argc, char **argv)
             std::printf("%-5s %-22s %8d %8d %10.1f %10.4f (LS runs: min=%d, max=%d, avg=%.1f)\n",
                         name.c_str(), "ils", ils_st.best.obj, ils_st.worst, ils_st.avg,
                         avg_ils_ms, min_ls_runs, max_ls_runs, (double)total_ls_runs / RUNS);
+        }
+    }
+    if (assignment == 7)
+    {
+        constexpr int RUNS = 20;
+        std::ofstream iters(out / "iterations.csv");
+        iters << "instance,method,run,iterations\n";
+        const std::vector<std::pair<std::string, Destroy>> destroys = {
+            {"nodes", Destroy::Nodes}, {"subpath", Destroy::Subpath},
+            {"subpaths", Destroy::Subpaths}, {"weighted", Destroy::Weighted}};
+        for (std::string name : {"TSPA", "TSPB"})
+        {
+            Instance inst = load_instance(root + "/data/" + name + ".csv");
+            double limit = run_and_save(inst, {"msls", msls}, RUNS);
+            run_and_save(inst, {"ils", [&](const Instance &in, int s)
+                                {
+                                    IlsResult r = ils_with_stats(in, s, limit);
+                                    iters << name << ",ils," << s << "," << r.ls_runs - 1 << "\n";
+                                    return r.res;
+                                }}, RUNS);
+            for (bool ls : {false, true})
+                for (const auto &d : destroys)
+                {
+                    std::string method = "lns_" + d.first + (ls ? "_ls" : "");
+                    run_and_save(inst, {method, [&](const Instance &in, int s)
+                                        {
+                                            LnsResult r = lns(in, s, d.second, ls, limit);
+                                            iters << name << "," << method << "," << s << ","
+                                                  << r.iterations << "\n";
+                                            return r.res;
+                                        }}, RUNS);
+                }
         }
     }
     std::printf("results written to %s\n", out.c_str());

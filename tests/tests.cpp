@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cstdio>
+#include <random>
 #include <string>
+#include <vector>
 
 #include "core/instance.h"
 #include "core/solution.h"
@@ -146,6 +148,56 @@ static void test_all_starts() {
     }
 }
 
+// Every destroy operator has to leave 70 nodes in the original order (as a cycle).
+static void test_destroy() {
+    Instance inst = load_instance(std::string(DATA_DIR) + "/TSPA.csv");
+    std::mt19937 rng(1);
+    Solution sol = random_solution(inst, 0).sol;
+    int seen[6] = {};
+    for (Destroy type : {Destroy::Nodes, Destroy::Subpath, Destroy::Subpaths, Destroy::Weighted}) {
+        for (int t = 0; t < 1000; t++) {
+            Solution left = destroy(inst, sol, type, rng);
+            CHECK(left.size() == 70);
+            // number of removed subpaths = places where the remaining nodes are not consecutive
+            int gaps = 0;
+            std::vector<char> kept(100, 0);
+            Solution order;
+            for (int i = 0; i < 100; i++) {
+                kept[i] = std::find(left.begin(), left.end(), sol[i]) != left.end();
+                if (kept[i])
+                    order.push_back(sol[i]);
+            }
+            std::rotate(left.begin(), std::find(left.begin(), left.end(), order[0]), left.end());
+            CHECK(left == order);
+            for (int i = 0; i < 100; i++)
+                gaps += kept[i] && !kept[(i + 1) % 100];
+            if (type == Destroy::Subpath)
+                CHECK(gaps == 1);
+            if (type == Destroy::Subpaths) {
+                CHECK(gaps >= 3 && gaps <= 5);
+                seen[std::min(gaps, 5)]++;
+            }
+        }
+    }
+    CHECK(seen[3] > 250 && seen[4] > 250 && seen[5] > 250);
+}
+
+// The repair keeps the best insertions between steps, compare it with regret_insertion,
+// which computes all of them in every step.
+static void test_repair() {
+    for (std::string name : {"TSPA", "TSPB"}) {
+        Instance inst = load_instance(std::string(DATA_DIR) + "/" + name + ".csv");
+        Instance ext = add_dummy(inst);
+        int diff = 0;
+        for (int s = 0; s < inst.n; s++) {
+            Result a = nn_any_weighted(inst, s), b = repair(ext, {s}, inst.select_count());
+            CHECK(validate(inst, b.sol).empty() && b.obj == objective(inst, b.sol));
+            diff += a.sol != b.sol;
+        }
+        CHECK(diff == 0);
+    }
+}
+
 int main() {
     test_rounding();
     test_checker_examples();
@@ -153,6 +205,8 @@ int main() {
     test_greedy_small();
     test_regret_zero_weight();
     test_all_starts();
+    test_destroy();
+    test_repair();
     if (failed) {
         std::printf("%d check(s) failed\n", failed);
         return 1;

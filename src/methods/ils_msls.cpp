@@ -237,26 +237,6 @@ namespace
         }
     };
 
-    // Runs steepest local search with move list starting from an existing solution.
-    void steepest_edges_lm_inplace(const Instance &inst, Result &res)
-    {
-        Tour t{res.sol, std::vector<int>(inst.n, -1), (int)res.sol.size()};
-        for (int i = 0; i < t.k; i++)
-            t.pos[t.sol[i]] = i;
-
-        MoveList lm(inst, t);
-        lm.all_moves();
-        while (true)
-        {
-            if (lm.step(res.obj))
-                continue;
-            lm.all_moves();
-            if (!lm.step(res.obj))
-                break;
-        }
-        res.sol = std::move(t.sol);
-    }
-
     // --- MSLS & ILS Helpers ---
 
     Result random_with_rng(const Instance &inst, std::mt19937 &rng)
@@ -330,6 +310,26 @@ namespace
     }
 
 } // namespace
+
+// Runs steepest local search with move list starting from an existing solution.
+void steepest_edges_lm_inplace(const Instance &inst, Result &res)
+{
+    Tour t{res.sol, std::vector<int>(inst.n, -1), (int)res.sol.size()};
+    for (int i = 0; i < t.k; i++)
+        t.pos[t.sol[i]] = i;
+
+    MoveList lm(inst, t);
+    lm.all_moves();
+    while (true)
+    {
+        if (lm.step(res.obj))
+            continue;
+        lm.all_moves();
+        if (!lm.step(res.obj))
+            break;
+    }
+    res.sol = std::move(t.sol);
+}
 
 Result msls(const Instance &inst, int start)
 {
