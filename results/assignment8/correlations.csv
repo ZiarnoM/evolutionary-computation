@@ -1,0 +1,13 @@
+instance,similarity_type,measure,pearson_r
+TSPA,avg,nodes,-0.4803
+TSPA,avg,edges,-0.6738
+TSPA,best1000,nodes,-0.5429
+TSPA,best1000,edges,-0.4921
+TSPA,best_ils,nodes,-0.66
+TSPA,best_ils,edges,-0.6168
+TSPB,avg,nodes,-0.5366
+TSPB,avg,edges,-0.7256
+TSPB,best1000,nodes,-0.4432
+TSPB,best1000,edges,-0.4457
+TSPB,best_ils,nodes,-0.5449
+TSPB,best_ils,edges,-0.5797

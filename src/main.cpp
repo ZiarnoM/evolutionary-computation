@@ -6,9 +6,10 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
-#include <limits>
 
 #include "core/instance.h"
 #include "core/solution.h"
@@ -75,6 +76,48 @@ static std::vector<Method> methods_for(int assignment)
     return {};
 }
 
+// Reads a solution saved as one node index per line.
+static Solution load_solution(const std::string &path)
+{
+    std::ifstream in(path);
+    if (!in)
+        throw std::runtime_error("cannot open solution file: " + path);
+    Solution sol;
+    int v;
+    while (in >> v)
+        sol.push_back(v);
+    return sol;
+}
+
+static int common_nodes(const std::vector<char> &in_a, const Solution &b)
+{
+    int cnt = 0;
+    for (int v : b)
+        if (in_a[v])
+            cnt++;
+    return cnt;
+}
+
+// Counts common undirected edges between two cycles of length k.
+static int common_edges(const Solution &a, const Solution &b, const std::vector<int> &pos_a)
+{
+    int k = (int)a.size();
+    int cnt = 0;
+    for (int i = 0; i < k; i++)
+    {
+        int u = b[i];
+        int v = b[(i + 1) % k];
+        int pu = pos_a[u];
+        if (pu < 0)
+            continue;
+        int prev_u = a[(pu + k - 1) % k];
+        int next_u = a[(pu + 1) % k];
+        if (v == prev_u || v == next_u)
+            cnt++;
+    }
+    return cnt;
+}
+
 struct Stats
 {
     Result best;
@@ -139,7 +182,7 @@ int main(int argc, char **argv)
     }
 
     std::vector<Method> methods = methods_for(assignment);
-    if (methods.empty())
+    if (methods.empty() && assignment != 8)
     {
         std::cerr << "unknown assignment " << assignment << "\n";
         return 1;
@@ -175,11 +218,14 @@ int main(int argc, char **argv)
                     st.best.obj, st.worst, st.avg, st.total_ms / count);
         return st.total_ms / count;
     };
-    for (std::string name : {"TSPA", "TSPB"})
+    if (!methods.empty())
     {
-        Instance inst = load_instance(root + "/data/" + name + ".csv");
-        for (const Method &m : methods)
-            run_and_save(inst, m, inst.n);
+        for (std::string name : {"TSPA", "TSPB"})
+        {
+            Instance inst = load_instance(root + "/data/" + name + ".csv");
+            for (const Method &m : methods)
+                run_and_save(inst, m, inst.n);
+        }
     }
 
     // weight of the regret in the weighted criterion, 0 is plain greedy, 1 is pure regret
@@ -350,8 +396,7 @@ int main(int argc, char **argv)
         std::ofstream iters(out / "iterations.csv");
         iters << "instance,method,run,iterations\n";
         const std::vector<std::pair<std::string, Destroy>> destroys = {
-            {"nodes", Destroy::Nodes}, {"subpath", Destroy::Subpath},
-            {"subpaths", Destroy::Subpaths}, {"weighted", Destroy::Weighted}};
+            {"nodes", Destroy::Nodes}, {"subpath", Destroy::Subpath}, {"subpaths", Destroy::Subpaths}, {"weighted", Destroy::Weighted}};
         for (std::string name : {"TSPA", "TSPB"})
         {
             Instance inst = load_instance(root + "/data/" + name + ".csv");
@@ -361,7 +406,8 @@ int main(int argc, char **argv)
                                     IlsResult r = ils_with_stats(in, s, limit);
                                     iters << name << ",ils," << s << "," << r.ls_runs - 1 << "\n";
                                     return r.res;
-                                }}, RUNS);
+                                }},
+                         RUNS);
             for (bool ls : {false, true})
                 for (const auto &d : destroys)
                 {
@@ -372,8 +418,144 @@ int main(int argc, char **argv)
                                             iters << name << "," << method << "," << s << ","
                                                   << r.iterations << "\n";
                                             return r.res;
-                                        }}, RUNS);
+                                        }},
+                                 RUNS);
                 }
+        }
+    }
+    if (assignment == 8)
+    {
+        constexpr int NUM_OPTIMA = 1000;
+        for (std::string name : {"TSPA", "TSPB"})
+        {
+            Instance inst = load_instance(root + "/data/" + name + ".csv");
+            int n = inst.n;
+            int k = inst.select_count();
+
+            // 1. Load the best-so-far solution (ILS from Assignment 6)
+            fs::path best_path = fs::path(root) / "results" / "assignment6" / "best" / (name + "_ils.txt");
+            Solution best_ils = load_solution(best_path.string());
+            int best_ils_obj = objective(inst, best_ils);
+
+            // 2. Generate 1000 random local optima using greedy local search
+            std::vector<Solution> opts;
+            std::vector<int> objs;
+            opts.reserve(NUM_OPTIMA);
+            objs.reserve(NUM_OPTIMA);
+
+            int best_idx = 0;
+            double total_ms = 0;
+            double best_ms = std::numeric_limits<double>::infinity();
+            double worst_ms = 0;
+
+            for (int s = 0; s < NUM_OPTIMA; s++)
+            {
+                auto t0 = std::chrono::steady_clock::now();
+                Result r = greedy_edges_random(inst, s);
+                auto t1 = std::chrono::steady_clock::now();
+                double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
+
+                total_ms += ms;
+                best_ms = std::min(best_ms, ms);
+                worst_ms = std::max(worst_ms, ms);
+
+                std::string err = validate(inst, r.sol);
+                if (err.empty() && r.obj != objective(inst, r.sol))
+                    err = "objective mismatch";
+                if (!err.empty())
+                {
+                    std::cerr << name << " convexity opt " << s << ": " << err << "\n";
+                    std::exit(1);
+                }
+                if (s > 0 && r.obj < objs[best_idx])
+                    best_idx = s;
+                opts.push_back(std::move(r.sol));
+                objs.push_back(r.obj);
+            }
+
+            // Write summary.csv, runs.csv, and best solution for best1000
+            long long sum_obj = 0;
+            int worst_obj = objs[0];
+            for (int i = 0; i < NUM_OPTIMA; i++)
+            {
+                sum_obj += objs[i];
+                worst_obj = std::max(worst_obj, objs[i]);
+                runs << name << ",best1000," << i << "," << objs[i] << "\n";
+            }
+            double avg_obj = (double)sum_obj / NUM_OPTIMA;
+            double avg_ms = total_ms / NUM_OPTIMA;
+
+            summary << name << ",best1000," << objs[best_idx] << "," << worst_obj << ","
+                    << avg_obj << "," << best_idx << "," << total_ms << ","
+                    << best_ms << "," << worst_ms << "," << avg_ms << "\n";
+
+            {
+                std::ofstream f(out / "best" / (name + "_best1000.txt"));
+                for (int v : opts[best_idx])
+                    f << v << "\n";
+            }
+
+            // Precompute lookup tables for fast O(k) comparisons
+            std::vector<std::vector<char>> in_sol(NUM_OPTIMA, std::vector<char>(n, 0));
+            std::vector<std::vector<int>> pos_in_sol(NUM_OPTIMA, std::vector<int>(n, -1));
+            for (int i = 0; i < NUM_OPTIMA; i++)
+            {
+                for (int p = 0; p < k; p++)
+                {
+                    int v = opts[i][p];
+                    in_sol[i][v] = 1;
+                    pos_in_sol[i][v] = p;
+                }
+            }
+
+            std::vector<char> in_ils(n, 0);
+            std::vector<int> pos_ils(n, -1);
+            for (int p = 0; p < k; p++)
+            {
+                in_ils[best_ils[p]] = 1;
+                pos_ils[best_ils[p]] = p;
+            }
+
+            // 3. Compute all pairwise similarities (for average similarity)
+            std::vector<long long> sum_nodes(NUM_OPTIMA, 0);
+            std::vector<long long> sum_edges(NUM_OPTIMA, 0);
+            for (int i = 0; i < NUM_OPTIMA; i++)
+            {
+                for (int j = i + 1; j < NUM_OPTIMA; j++)
+                {
+                    int cn = common_nodes(in_sol[i], opts[j]);
+                    int ce = common_edges(opts[i], opts[j], pos_in_sol[i]);
+                    sum_nodes[i] += cn;
+                    sum_nodes[j] += cn;
+                    sum_edges[i] += ce;
+                    sum_edges[j] += ce;
+                }
+            }
+
+            // 4. Write convexity CSV
+            std::ofstream csv(out / ("convexity_" + name + ".csv"));
+            csv << std::fixed << std::setprecision(4);
+            csv << "idx,objective,is_best_1000,avg_nodes,avg_edges,"
+                   "best1000_nodes,best1000_edges,best_ils_nodes,best_ils_edges\n";
+
+            for (int i = 0; i < NUM_OPTIMA; i++)
+            {
+                double avg_n = (double)sum_nodes[i] / (NUM_OPTIMA - 1);
+                double avg_e = (double)sum_edges[i] / (NUM_OPTIMA - 1);
+                int b1000_n = common_nodes(in_sol[best_idx], opts[i]);
+                int b1000_e = common_edges(opts[best_idx], opts[i], pos_in_sol[best_idx]);
+                int bils_n = common_nodes(in_ils, opts[i]);
+                int bils_e = common_edges(best_ils, opts[i], pos_ils);
+
+                csv << i << "," << objs[i] << "," << (i == best_idx ? 1 : 0) << ","
+                    << avg_n << "," << avg_e << ","
+                    << b1000_n << "," << b1000_e << ","
+                    << bils_n << "," << bils_e << "\n";
+            }
+
+            std::printf("%-5s %-22s %8d %8d %10.1f %10.4f (best_ils=%d)\n",
+                        name.c_str(), "best1000", objs[best_idx], worst_obj,
+                        avg_obj, avg_ms, best_ils_obj);
         }
     }
     std::printf("results written to %s\n", out.c_str());
