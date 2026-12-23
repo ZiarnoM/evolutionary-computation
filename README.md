@@ -145,3 +145,13 @@ repair, in `src/methods/lns.cpp`. The repair is the weighted nearest neighbor he
 assignment 2. MSLS and ILS from assignment 6 are run again, because the average time of MSLS
 is the time limit of the other methods. `results/assignment7/iterations.csv` has the number
 of iterations of the main loop in every run.
+
+## Assignment 8: Global convexity tests
+```
+./build/run --assignment 8
+venv/bin/python scripts/plot_convexity.py
+```
+
+No new method added - testing global convexity by comparing similarity of 1000 local optimums
+using 3 different measures: similarity to each other, similarity to best of 1000 optimums,
+and similarity to best found solution so far (ILS).
