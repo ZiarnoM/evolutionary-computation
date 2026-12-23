@@ -54,7 +54,7 @@ The value of $r$ always lies in $[-1, 1]$:
 
 ## Pseudocode
 
-```text
+```
 ALGORITHM CommonNodes(sol_A, sol_B, n)
     in_A[0 .. n-1] ← false
     for each vertex v in sol_A do
@@ -73,7 +73,7 @@ END ALGORITHM
 
 ```
 
-```text
+```
 ALGORITHM CommonEdges(sol_A, sol_B, n)
     k ← length(sol_A)
     pos_A[0 .. n-1] ← -1
@@ -101,7 +101,7 @@ END ALGORITHM
 
 ```
 
-```text
+```
 ALGORITHM ComputeAllSimilarities(optima[0 .. M-1], best_ils, n)
     best_idx ← index of solution in optima with minimum objective
 
