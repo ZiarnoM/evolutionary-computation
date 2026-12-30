@@ -155,3 +155,16 @@ venv/bin/python scripts/plot_convexity.py
 No new method added - testing global convexity by comparing similarity of 1000 local optimums
 using 3 different measures: similarity to each other, similarity to best of 1000 optimums,
 and similarity to best found solution so far (ILS).
+
+## Assignment 9: Hybrid evolutionary algorithm (HEA)
+
+
+```
+./build/run --assignment 9
+venv/bin/python scripts/plot_best.py 9
+venv/bin/python scripts/tables.py 9
+venv/bin/python scripts/checker.py 9
+```
+
+Steady-state hybrid evolutionary algorithm with an elite population of 20 unique local optima (no duplicate objective values) and uniform parent selection, in `src/methods/hea.cpp`. Two recombination operators are implemented: Operator 1 preserves common nodes and edges as maximal subpaths and fills the remaining tour randomly; Operator 2 filters one parent to nodes present in the other and repairs it with weighted 2-regret greedy cycle insertion (tested both with and without local search after recombination). MSLS and ILS are run again to set the shared time budget and provide direct comparison, and `results/assignment9/iterations.csv` records the number of main-loop iterations in every run.
+
