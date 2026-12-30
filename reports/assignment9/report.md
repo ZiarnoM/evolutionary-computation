@@ -79,6 +79,8 @@ start_time ← CurrentTime()
 pop ← empty list (max size POP_SIZE = 20)
 
 ```
+
+```
 while length(pop) < POP_SIZE do
     ind ← GenerateRandomSolution(instance)
     ind ← SteepestLocalSearchWithMoveList(instance, ind)
@@ -112,7 +114,6 @@ return individual in pop with lowest objective, iterations
 
 ```
 
-```
 
 ## Implementation notes
 
