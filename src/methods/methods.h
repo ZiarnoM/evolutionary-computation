@@ -79,3 +79,17 @@ Solution destroy(const Instance &inst, const Solution &sol, Destroy type, std::m
 Instance add_dummy(const Instance &inst);
 Result repair(const Instance &ext, const Solution &path, int k);
 LnsResult lns(const Instance &inst, int start, Destroy type, bool local_search, double time_limit_ms);
+
+enum class RecombineOp
+{
+    CommonSubpaths, // Operator 1
+    ParentRepair    // Operator 2
+};
+
+struct HeaResult
+{
+    Result res;
+    int iterations = 0;
+};
+
+HeaResult hea(const Instance &inst, int start, RecombineOp op, bool use_ls, double time_limit_ms);

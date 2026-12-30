@@ -182,7 +182,7 @@ int main(int argc, char **argv)
     }
 
     std::vector<Method> methods = methods_for(assignment);
-    if (methods.empty() && assignment != 8)
+    if (methods.empty() && assignment != 8 && assignment != 9)
     {
         std::cerr << "unknown assignment " << assignment << "\n";
         return 1;
@@ -556,6 +556,53 @@ int main(int argc, char **argv)
             std::printf("%-5s %-22s %8d %8d %10.1f %10.4f (best_ils=%d)\n",
                         name.c_str(), "best1000", objs[best_idx], worst_obj,
                         avg_obj, avg_ms, best_ils_obj);
+        }
+    }
+    if (assignment == 9)
+    {
+        constexpr int RUNS = 20;
+        std::ofstream iters(out / "iterations.csv");
+        iters << "instance,method,run,iterations\n";
+
+        for (std::string name : {"TSPA", "TSPB"})
+        {
+            Instance inst = load_instance(root + "/data/" + name + ".csv");
+
+            // Use the average runtime of MSLS as the time limit (same as ILS/LNS)
+            double limit = run_and_save(inst, {"msls", msls}, RUNS);
+
+            run_and_save(inst, {"ils", [&](const Instance &in, int s)
+                                {
+                                    IlsResult r = ils_with_stats(in, s, limit);
+                                    iters << name << ",ils," << s << "," << r.ls_runs - 1 << "\n";
+                                    return r.res;
+                                }},
+                         RUNS);
+
+            // HEA variants: Operator 1 (with LS), Operator 2 (with LS), Operator 2 (without LS)
+            struct HeaCfg
+            {
+                std::string name;
+                RecombineOp op;
+                bool use_ls;
+            };
+            const std::vector<HeaCfg> configs = {
+                {"hea_op1_ls", RecombineOp::CommonSubpaths, true},
+                {"hea_op2_ls", RecombineOp::ParentRepair, true},
+                {"hea_op2_no_ls", RecombineOp::ParentRepair, false},
+            };
+
+            for (const auto &cfg : configs)
+            {
+                run_and_save(inst, {cfg.name, [&](const Instance &in, int s)
+                                    {
+                                        HeaResult r = hea(in, s, cfg.op, cfg.use_ls, limit);
+                                        iters << name << "," << cfg.name << "," << s << ","
+                                              << r.iterations << "\n";
+                                        return r.res;
+                                    }},
+                             RUNS);
+            }
         }
     }
     std::printf("results written to %s\n", out.c_str());
